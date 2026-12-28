@@ -5,7 +5,7 @@ from tempfile import TemporaryDirectory
 from time import monotonic, sleep
 
 for base in (sys.argv[1:] or [Path.home()]):
-    with TemporaryDirectory(prefix="no_store_check_", dir=base) as tmp:
+    with TemporaryDirectory(prefix="no-store_check_", dir=base) as tmp:
         path = Path(tmp) / ".DS_Store"
         sibling = Path(tmp) / "keep"
         sibling.write_bytes(b"keep")

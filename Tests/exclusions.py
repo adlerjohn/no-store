@@ -7,8 +7,8 @@ from tempfile import TemporaryDirectory
 from time import monotonic, sleep
 import select
 
-cli = Path("no_store").resolve()
-binary = Path(".build/no_store").resolve()
+cli = Path("no-store").resolve()
+binary = Path(".build/no-store").resolve()
 data = b"\x00\x00\x00\x01Bud1" + bytes(4096)
 
 

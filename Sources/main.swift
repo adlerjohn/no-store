@@ -13,7 +13,7 @@ let packageSuffixes = [".app", ".bundle", ".framework", ".plugin", ".pkg",
     ".photoslibrary", ".photolibrary", ".musiclibrary", ".sparsebundle",
     ".xcodeproj", ".xcworkspace", ".pages", ".numbers", ".key", ".rtfd",
     ".backupdb", ".nosync", ".pvm", ".vmwarevm"]
-let queue = DispatchQueue(label: "no_store.events", qos: .background)
+let queue = DispatchQueue(label: "no-store.events", qos: .background)
 let changes = FSEventStreamEventFlags(kFSEventStreamEventFlagItemCreated |
     kFSEventStreamEventFlagItemModified | kFSEventStreamEventFlagItemRenamed)
 
@@ -45,7 +45,7 @@ final class Cleaner {
         let now = DispatchTime.now().uptimeNanoseconds
         if let last = lastWarning, now - last < 60_000_000_000 { return }
         lastWarning = now
-        NSLog("no_store: %@", message)
+        NSLog("no-store: %@", message)
     }
 
     func process(_ path: String) {
@@ -104,14 +104,14 @@ final class Cleaner {
 }
 
 guard (2...3).contains(CommandLine.arguments.count), getuid() != 0 else {
-    fail("Usage: no_store <directory> [exclusions.json] (run as your login user)")
+    fail("Usage: no-store <directory> [exclusions.json] (run as your login user)")
 }
 // A macOS privacy prompt can block open() indefinitely. Isolate each
 // protected folder from normal cleanup, and bound queued work per folder.
 final class ProtectedFolder {
     let worker = Cleaner(CommandLine.arguments[1])
     let pending = DispatchSemaphore(value: 256)
-    let tasks = DispatchQueue(label: "no_store.protected", qos: .background)
+    let tasks = DispatchQueue(label: "no-store.protected", qos: .background)
 
     func submit(_ path: String) {
         guard pending.wait(timeout: .now()) == .success else {

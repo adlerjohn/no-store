@@ -20,7 +20,7 @@ def put(root, folder, contents=data):
 with TemporaryDirectory() as tmp:
     root = Path(tmp).resolve() / "watch"
     old = put(root, "old")
-    with Popen([".build/no_store", root], stdout=PIPE) as agent:
+    with Popen([".build/no-store", root], stdout=PIPE) as agent:
         try:
             assert select.select([agent.stdout], [], [], 10)[0]
             assert agent.stdout.readline() == b"ready\n"

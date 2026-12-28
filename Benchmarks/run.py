@@ -27,7 +27,7 @@ def trial(mode, enabled):
         proc = None
         try:
             if enabled:
-                proc = sp.Popen([".build/no_store", root], stdout=sp.PIPE)
+                proc = sp.Popen([".build/no-store", root], stdout=sp.PIPE)
                 assert select.select([proc.stdout], [], [], 10)[0]
                 assert proc.stdout.readline() == b"ready\n"
                 sleep(.25)

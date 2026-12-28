@@ -1,9 +1,9 @@
 SWIFTFLAGS ?= -module-cache-path .build/modules
 
 .PHONY: build test benchmark install uninstall
-build: .build/no_store
+build: .build/no-store
 
-.build/no_store: Sources/main.swift Sources/Exclusions.swift
+.build/no-store: Sources/main.swift Sources/Exclusions.swift
 	mkdir -p .build
 	xcrun swiftc -O $(SWIFTFLAGS) -o $@ $^
 
@@ -14,12 +14,13 @@ build: .build/no_store
 test: build
 	/usr/bin/python3 Tests/integration.py
 	/usr/bin/python3 Tests/exclusions.py
+	/usr/bin/python3 Tests/migration.py
 
 benchmark: build .build/measure
 	/usr/bin/python3 Benchmarks/run.py
 
 install: build
-	./no_store install
+	./no-store install
 
 uninstall:
-	./no_store uninstall
+	./no-store uninstall

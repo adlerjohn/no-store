@@ -18,7 +18,7 @@ with TemporaryDirectory() as tmp:
     watchers = {}
     try:
         for kind, args in (("control", []), ("excluded", [config])):
-            proc = subprocess.Popen([".build/no_store", root, *args], stdout=subprocess.PIPE)
+            proc = subprocess.Popen([".build/no-store", root, *args], stdout=subprocess.PIPE)
             watchers[kind] = proc
             assert select.select([proc.stdout], [], [], 10)[0]
             assert proc.stdout.readline() == b"ready\n"

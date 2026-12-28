@@ -9,7 +9,7 @@ import tempfile
 
 def update(root, config, cwd, action, args):
     if (action == "exclusions") == bool(args):
-        raise ValueError("Usage: ./no_store exclude DIR... | include DIR... | exclusions")
+        raise ValueError("Usage: no-store exclude DIR... | include DIR... | exclusions")
     # Serialize concurrent edits across build and agent scripts. Never lock the
     # config file itself, since os.replace swaps out its inode.
     with (config.parent / "exclusions.lock").open("a") as lock:

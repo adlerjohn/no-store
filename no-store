@@ -1,5 +1,5 @@
 #!/bin/bash
-# Manage only this user's no_store LaunchAgent.
+# Manage only this user's no-store LaunchAgent.
 set -eu
 caller="$PWD"
 # Homebrew links this command into its bin directory.
@@ -11,7 +11,7 @@ done
 cd -P "$(dirname "$script")"
 label=com.github.adlerjohn.no-store
 domain="gui/$(id -u)"
-directory="$HOME/Library/Application Support/no_store"
+directory="$HOME/Library/Application Support/no-store"
 plist="$HOME/Library/LaunchAgents/$label.plist"
 config="$directory/exclusions.json"
 if [ "$(id -u)" -eq 0 ]; then echo "Run as your login user." >&2; exit 1; fi
@@ -24,9 +24,9 @@ stop() {
 
 # Keep the cask's executable in the versioned Caskroom. A source install
 # instead copies its binary outside the checkout so the checkout can move.
-executable="$directory/no_store"
+executable="$directory/no-store"
 case "${1:-}" in
-    cask-install|cask-uninstall) executable="$PWD/.build/no_store" ;;
+    cask-install|cask-uninstall) executable="$PWD/.build/no-store" ;;
 esac
 
 # Never unload or replace a different installation sharing the same label.
@@ -52,8 +52,16 @@ case "${1:-}" in
         fi
         umask 077
         mkdir -p "$directory" "$HOME/Library/LaunchAgents"
+        # Migrate only the previous installation's preferences. If both
+        # files are present, never replace the new one or delete the old one.
+        legacy="$HOME/Library/Application Support/no_store"
+        if [ -f "$legacy/exclusions.json" ] && [ ! -L "$legacy/exclusions.json" ] &&
+           [ ! -e "$config" ] && [ ! -L "$config" ]; then
+            mv -n "$legacy/exclusions.json" "$config"
+            rmdir "$legacy" 2>/dev/null || true
+        fi
         if [ "$1" = install ]; then
-            install -m 700 .build/no_store "$directory/no_store.new"
+            install -m 700 .build/no-store "$directory/no-store.new"
         fi
         /usr/bin/python3 - "$label" "$executable" "$HOME" "$plist.new" "$config" <<'PY'
 import plistlib, sys
@@ -66,7 +74,7 @@ PY
         plutil -lint "$plist.new"
         stop
         if [ "$1" = install ]; then
-            mv -f "$directory/no_store.new" "$directory/no_store"
+            mv -f "$directory/no-store.new" "$directory/no-store"
         fi
         mv -f "$plist.new" "$plist"
         if ! launchctl bootstrap "$domain" "$plist"; then
@@ -85,7 +93,7 @@ PY
                 # Reload the job rather than waiting out launchd's crash throttle.
                 stop
                 launchctl bootstrap "$domain" "$plist"
-                echo "Updated exclusions and restarted no_store."
+                echo "Updated exclusions and restarted no-store."
             else
                 echo "Saved exclusions for the next start."
             fi
@@ -96,9 +104,9 @@ PY
     status) launchctl print "$domain/$label" ;;
     uninstall|cask-uninstall)
         stop
-        if [ "$1" = uninstall ]; then rm -f "$directory/no_store"; fi
+        if [ "$1" = uninstall ]; then rm -f "$directory/no-store"; fi
         rm -f "$plist" "$directory/exclusions.lock"
         rmdir "$directory" 2>/dev/null || true
         ;;
-    *) echo "Usage: ./no_store install|stop|start|status|uninstall|exclude DIR...|include DIR...|exclusions" >&2; exit 2 ;;
+    *) echo "Usage: no-store install|stop|start|status|uninstall|exclude DIR...|include DIR...|exclusions" >&2; exit 2 ;;
 esac
