@@ -1,10 +1,12 @@
 class NoStore < Formula
   desc "Remove new Finder .DS_Store files using macOS file system events"
   homepage "https://github.com/adlerjohn/no_store"
-  url "https://github.com/adlerjohn/no_store.git", revision: "28bb9b9c4cd5755ca9fd39979718fd08ffebaba5620e50ac5198d8df189df94c"
+  # Reuse the authenticated tap clone for private installations.
+  source = "file://#{File.expand_path("..", __dir__)}"
+  url source, using: :git, revision: "28bb9b9c4cd5755ca9fd39979718fd08ffebaba5620e50ac5198d8df189df94c"
   version "0.1.0"
   license "Apache-2.0"
-  head "https://github.com/adlerjohn/no_store.git", branch: "main"
+  head source, using: :git, branch: "main"
 
   depends_on :macos
 
