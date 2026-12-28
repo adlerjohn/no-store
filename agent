@@ -1,11 +1,13 @@
 #!/bin/bash
 # Manage only this user's no_store LaunchAgent.
 set -eu
+caller="$PWD"
 cd "$(dirname "$0")"
 label=com.github.adlerjohn.no-store
 domain="gui/$(id -u)"
 directory="$HOME/Library/Application Support/no_store"
 plist="$HOME/Library/LaunchAgents/$label.plist"
+config="$directory/exclusions.json"
 if [ "$(id -u)" -eq 0 ]; then echo "Run as your login user." >&2; exit 1; fi
 
 stop() {
@@ -19,11 +21,11 @@ case "${1:-}" in
         umask 077
         mkdir -p "$directory" "$HOME/Library/LaunchAgents"
         install -m 700 .build/no_store "$directory/no_store.new"
-        /usr/bin/python3 - "$label" "$directory/no_store" "$HOME" "$plist.new" <<'PY'
+        /usr/bin/python3 - "$label" "$directory/no_store" "$HOME" "$plist.new" "$config" <<'PY'
 import plistlib, sys
-_, label, executable, root, plist = sys.argv
+_, label, executable, root, plist, config = sys.argv
 with open(plist, "wb") as out:
-    plistlib.dump(dict(Label=label, ProgramArguments=[executable, root],
+    plistlib.dump(dict(Label=label, ProgramArguments=[executable, root, config],
                        ProcessType="Background", RunAtLoad=True,
                        KeepAlive=dict(SuccessfulExit=False), ThrottleInterval=30), out)
 PY
@@ -33,13 +35,30 @@ PY
         mv -f "$plist.new" "$plist"
         launchctl bootstrap "$domain" "$plist"
         ;;
+    exclude|include|exclusions)
+        umask 077
+        mkdir -p "$directory"
+        result=$(/usr/bin/python3 Tools/exclusions.py "$config" "$caller" "$@")
+        if [ "$1" = exclusions ] || [ "$result" != changed ]; then
+            printf '%s\n' "$result"
+        else
+            if launchctl print "$domain/$label" >/dev/null 2>&1; then
+                # Reload the job rather than waiting out launchd's crash throttle.
+                stop
+                launchctl bootstrap "$domain" "$plist"
+                echo "Updated exclusions and restarted no_store."
+            else
+                echo "Saved exclusions for the next start."
+            fi
+        fi
+        ;;
     stop) stop ;;
     start) launchctl bootstrap "$domain" "$plist" ;;
     status) launchctl print "$domain/$label" ;;
     uninstall)
         stop
-        rm -f "$directory/no_store" "$plist"
+        rm -f "$directory/no_store" "$plist" "$directory/exclusions.lock"
         rmdir "$directory" 2>/dev/null || true
         ;;
-    *) echo "Usage: ./agent install|stop|start|status|uninstall" >&2; exit 2 ;;
+    *) echo "Usage: ./agent install|stop|start|status|uninstall|exclude DIR...|include DIR...|exclusions" >&2; exit 2 ;;
 esac

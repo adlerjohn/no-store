@@ -36,3 +36,15 @@ python3 Benchmarks/battery.py .build/before.json
 
 4. Compare matched awake sessions of at least an hour. Separately, compare full nights of ordinary lid-closed sleep, taking snapshots immediately before and after. Check `pmset -g log` for unrelated wakes or charging. Discard interrupted trials.
 5. Repeat in alternating order. Compare the median whole-machine percentage points per hour with the agent enabled and disabled. Report the spread and treat differences smaller than normal variation as inconclusive. Restore the running agent after the last disabled trial.
+
+## Native directory exclusions
+
+Run `make build .build/measure` followed by `python3 Benchmarks/exclusions.py` from the checkout. Two concurrent watchers observe the same temporary root, one with its build subdirectory excluded. Each batch writes 3,000 one-byte object files and allows three seconds for event delivery.
+
+| Batch | Control CPU (ms) | Excluded CPU (ms) |
+|---|---:|---:|
+| 1 | 9.331 | 0.094 |
+| 2 | 7.827 | 0.000 |
+| 3 | 8.437 | 0.000 |
+
+These are process CPU deltas on the same virtual Mac. A zero indicates no measured CPU increase. This test covers a directory in the native filter list. Rules beyond the native limit still protect files but may have different CPU costs.

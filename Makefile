@@ -1,16 +1,17 @@
 .PHONY: build test benchmark install uninstall
 build: .build/no_store
 
-.build/no_store: Sources/main.swift
+.build/no_store: Sources/main.swift Sources/Exclusions.swift
 	mkdir -p .build
-	xcrun swiftc -O -module-cache-path .build/modules -o $@ $<
+	xcrun swiftc -O -module-cache-path .build/modules -o $@ $^
 
 .build/measure: Benchmarks/measure.c
 	mkdir -p .build
-	xcrun clang -Wall -O2 -o $@ $<
+	xcrun clang -Wall -O2 -o $@ $^
 
 test: build
 	/usr/bin/python3 Tests/integration.py
+	/usr/bin/python3 Tests/exclusions.py
 
 benchmark: build .build/measure
 	/usr/bin/python3 Benchmarks/run.py

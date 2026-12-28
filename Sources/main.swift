@@ -103,8 +103,8 @@ final class Cleaner {
     }
 }
 
-guard CommandLine.arguments.count == 2, getuid() != 0 else {
-    fail("Usage: no_store <directory> (run as your login user)")
+guard (2...3).contains(CommandLine.arguments.count), getuid() != 0 else {
+    fail("Usage: no_store <directory> [exclusions.json] (run as your login user)")
 }
 // A macOS privacy prompt can block open() indefinitely. Isolate each
 // protected folder from normal cleanup, and bound queued work per folder.
@@ -126,6 +126,12 @@ final class ProtectedFolder {
 }
 
 let cleaner = Cleaner(CommandLine.arguments[1])
+let exclusions: Exclusions
+do {
+    exclusions = try Exclusions(root: cleaner.root, config: CommandLine.arguments.dropFirst(2).first)
+} catch {
+    fail("Cannot read exclusions. Refusing to run cleanup: " + error.localizedDescription)
+}
 let protected = ["Desktop", "Documents", "Downloads"].map {
     (cleaner.root + "/" + $0 + "/", ProtectedFolder())
 }
@@ -141,7 +147,8 @@ guard let stream = FSEventStreamCreate(nil, { _, _, count, paths, flags, _ in
         guard event & changes != 0,
               event & FSEventStreamEventFlags(kFSEventStreamEventFlagItemIsFile) != 0,
               let base = strrchr(items[index], 47), strcmp(base + 1, ".DS_Store") == 0,
-              let path = String(validatingCString: items[index]) else { continue }
+              let path = String(validatingCString: items[index]),
+              !exclusions.contains(path) else { continue }
         if let (_, folder) = protected.first(where: { path.hasPrefix($0.0) }) {
             folder.submit(path)
         } else {
@@ -151,9 +158,9 @@ guard let stream = FSEventStreamCreate(nil, { _, _, count, paths, flags, _ in
 }, nil, [cleaner.root] as CFArray, FSEventStreamEventId(kFSEventStreamEventIdSinceNow),
     2.0, flags) else { fail("Could not create FSEvents stream") }
 
-let ignored = ["Library", ".Trash", ".cache", ".config", ".local", ".npm", ".codex", ".swiftpm"]
-    .map { cleaner.root + "/" + $0 }
-_ = FSEventStreamSetExclusionPaths(stream, ignored as CFArray)
+if !FSEventStreamSetExclusionPaths(stream, exclusions.native as CFArray) {
+    cleaner.warn("Native event filtering unavailable. Applying directory exclusions in the agent.")
+}
 FSEventStreamSetDispatchQueue(stream, queue)
 guard FSEventStreamStart(stream) else { fail("Could not start FSEvents stream") }
 FileHandle.standardOutput.write(Data("ready\n".utf8))
