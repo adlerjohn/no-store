@@ -16,6 +16,29 @@ stop() {
     fi
 }
 
+# The formula supplies an absolute brew path. Never install a second copy
+# under Application Support from a Homebrew-managed command.
+if [ -n "${NO_STORE_BREW:-}" ]; then
+    case "${1:-}" in
+        run-service)
+            exec "$PWD/bin/no_store" "$HOME" "$config"
+            ;;
+        install|start) exec "$NO_STORE_BREW" services start no_store ;;
+        stop) exec "$NO_STORE_BREW" services stop no_store ;;
+        uninstall)
+            echo "Run: brew services stop no_store && brew uninstall no_store" >&2
+            exit 2
+            ;;
+    esac
+elif [ -f "$plist" ] && [ "$(/usr/bin/plutil -extract ProgramArguments.0 raw "$plist")" != "$directory/no_store" ]; then
+    case "${1:-}" in
+        install|uninstall|start|stop)
+            echo "This login item is managed externally. Use brew services to manage no_store." >&2
+            exit 1
+            ;;
+    esac
+fi
+
 case "${1:-}" in
     install)
         umask 077
