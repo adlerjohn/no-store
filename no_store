@@ -2,7 +2,13 @@
 # Manage only this user's no_store LaunchAgent.
 set -eu
 caller="$PWD"
-cd "$(dirname "$0")"
+# Homebrew links this command into its bin directory.
+script="$0"
+while [ -L "$script" ]; do
+    cd -P "$(dirname "$script")"
+    script=$(readlink "$(basename "$script")")
+done
+cd -P "$(dirname "$script")"
 label=com.github.adlerjohn.no-store
 domain="gui/$(id -u)"
 directory="$HOME/Library/Application Support/no_store"
@@ -16,35 +22,40 @@ stop() {
     fi
 }
 
-# The formula supplies an absolute brew path. Never install a second copy
-# under Application Support from a Homebrew-managed command.
-if [ -n "${NO_STORE_BREW:-}" ]; then
-    case "${1:-}" in
-        run-service)
-            exec "$PWD/bin/no_store" "$HOME" "$config"
-            ;;
-        install|start) exec "$NO_STORE_BREW" services start no_store ;;
-        stop) exec "$NO_STORE_BREW" services stop no_store ;;
-        uninstall)
-            echo "Run: brew services stop no_store && brew uninstall no_store" >&2
-            exit 2
-            ;;
-    esac
-elif [ -f "$plist" ] && [ "$(/usr/bin/plutil -extract ProgramArguments.0 raw "$plist")" != "$directory/no_store" ]; then
-    case "${1:-}" in
-        install|uninstall|start|stop)
-            echo "This login item is managed externally. Use brew services to manage no_store." >&2
-            exit 1
-            ;;
-    esac
+# Keep the cask's executable in the versioned Caskroom. A source install
+# instead copies its binary outside the checkout so the checkout can move.
+executable="$directory/no_store"
+case "${1:-}" in
+    cask-install|cask-uninstall) executable="$PWD/.build/no_store" ;;
+esac
+
+# Never unload or replace a different installation sharing the same label.
+if [ -e "$plist" ]; then
+    current=$(plutil -extract ProgramArguments.0 raw "$plist")
+    if [ "$current" != "$executable" ]; then
+        case "${1:-}" in
+            cask-uninstall) exit 0 ;;
+            install|uninstall|cask-install)
+                echo "Another installation owns $plist. Remove it with its original installer first." >&2
+                exit 1
+                ;;
+        esac
+    fi
+elif [ "${1:-}" = cask-uninstall ]; then
+    exit 0
 fi
 
 case "${1:-}" in
-    install)
+    install|cask-install)
+        if [ "$1" = cask-install ]; then
+            /usr/bin/make build SWIFTFLAGS=
+        fi
         umask 077
         mkdir -p "$directory" "$HOME/Library/LaunchAgents"
-        install -m 700 .build/no_store "$directory/no_store.new"
-        /usr/bin/python3 - "$label" "$directory/no_store" "$HOME" "$plist.new" "$config" <<'PY'
+        if [ "$1" = install ]; then
+            install -m 700 .build/no_store "$directory/no_store.new"
+        fi
+        /usr/bin/python3 - "$label" "$executable" "$HOME" "$plist.new" "$config" <<'PY'
 import plistlib, sys
 _, label, executable, root, plist, config = sys.argv
 with open(plist, "wb") as out:
@@ -54,9 +65,14 @@ with open(plist, "wb") as out:
 PY
         plutil -lint "$plist.new"
         stop
-        mv -f "$directory/no_store.new" "$directory/no_store"
+        if [ "$1" = install ]; then
+            mv -f "$directory/no_store.new" "$directory/no_store"
+        fi
         mv -f "$plist.new" "$plist"
-        launchctl bootstrap "$domain" "$plist"
+        if ! launchctl bootstrap "$domain" "$plist"; then
+            if [ "$1" = cask-install ]; then rm -f "$plist"; fi
+            exit 1
+        fi
         ;;
     exclude|include|exclusions)
         umask 077
@@ -78,9 +94,10 @@ PY
     stop) stop ;;
     start) launchctl bootstrap "$domain" "$plist" ;;
     status) launchctl print "$domain/$label" ;;
-    uninstall)
+    uninstall|cask-uninstall)
         stop
-        rm -f "$directory/no_store" "$plist" "$directory/exclusions.lock"
+        if [ "$1" = uninstall ]; then rm -f "$directory/no_store"; fi
+        rm -f "$plist" "$directory/exclusions.lock"
         rmdir "$directory" 2>/dev/null || true
         ;;
     *) echo "Usage: ./no_store install|stop|start|status|uninstall|exclude DIR...|include DIR...|exclusions" >&2; exit 2 ;;

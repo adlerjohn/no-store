@@ -1,9 +1,11 @@
+SWIFTFLAGS ?= -module-cache-path .build/modules
+
 .PHONY: build test benchmark install uninstall
 build: .build/no_store
 
 .build/no_store: Sources/main.swift Sources/Exclusions.swift
 	mkdir -p .build
-	xcrun swiftc -O -module-cache-path .build/modules -o $@ $^
+	xcrun swiftc -O $(SWIFTFLAGS) -o $@ $^
 
 .build/measure: Benchmarks/measure.c
 	mkdir -p .build
