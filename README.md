@@ -4,16 +4,26 @@ A Swift login agent for macOS that removes newly created Finder `.DS_Store` file
 
 ## Install with Homebrew
 
-Use your regular macOS login, with Homebrew and the Xcode Command Line Tools installed. Git must have read access to this private repository. If you previously used `make install`, run `make uninstall` from that checkout before starting the Homebrew service. This preserves your directory exclusions.
+Use a regular macOS login with Homebrew, Xcode Command Line Tools, and Git read access to the [private Homebrew tap](https://github.com/adlerjohn/homebrew-no-store).
 
 ```sh
-brew tap adlerjohn/no-store https://github.com/adlerjohn/no_store.git
 brew install adlerjohn/no-store/no_store
+```
+
+Homebrew adds the tap automatically and builds the Swift executable from its checksummed source archive. No separate tap command is needed.
+
+### Start cleanup
+
+If you previously used `make install`, run `make uninstall` from that checkout first. Your exclusions will be preserved. Start the service for this session and future logins without sudo.
+
+```sh
 brew services start no_store
 no_store status
 ```
 
-The tap is the existing source repository. Homebrew builds the pinned Swift revision from the local tap. No additional GitHub download is needed. Starting the service registers it for future logins. Run these commands without sudo.
+### Upgrade or uninstall
+
+If you used the original manual tap pointing to `no_store.git`, stop and uninstall the old package, run `brew untap adlerjohn/no-store`, then follow the install and start steps above. Skip this migration for direct installs.
 
 To upgrade a running installation, use the following commands.
 
@@ -81,7 +91,14 @@ For heavy builds, put the busiest directories first. macOS supports up to eight 
 
 ## Updating the Homebrew formula
 
-Commit source changes before updating [the formula](Formula/no_store.rb). Use the full source commit ID from `git rev-parse HEAD` for its Git revision and increment its version. Publish the formula in a subsequent commit on main so the source revision is available in the tap. Test with `brew update`, `brew upgrade no_store` and `brew test no_store`.
+Commit source changes before updating [the source formula](Formula/no_store.rb). Set the pinned Git revision to the full output of `git rev-parse HEAD` and increment the version. Then prepare the release in a separate clone of the [private tap](https://github.com/adlerjohn/homebrew-no-store).
+
+```sh
+python3 Tools/prepare_tap.py ../homebrew-no-store
+git -C ../homebrew-no-store status --short
+```
+
+Review and publish the source changes and the tap's generated formula and archive. Keep each version immutable. Verify with `brew update`, `brew upgrade no_store` and `brew test no_store`.
 
 ## Measurements
 
