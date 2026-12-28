@@ -10,39 +10,33 @@ Use a regular macOS login with Homebrew, Xcode Command Line Tools, and Git read 
 brew install adlerjohn/no-store/no_store
 ```
 
-Homebrew adds the tap automatically and builds the Swift executable from its checksummed source archive. No separate tap command is needed.
+Homebrew adds the tap, builds the Swift executable locally, and starts the login agent. It runs now and at subsequent logins. Use your own account without sudo. macOS can request access to protected folders.
 
-### Start cleanup
+Check the job with `no_store status`. To pause cleanup for the current session use `no_store stop`. Resume with `no_store start`. These commands are optional.
 
-If you previously used `make install`, run `make uninstall` from that checkout first. Your exclusions will be preserved. Start the service for this session and future logins without sudo.
-
-```sh
-brew services start no_store
-no_store status
-```
-
-### Upgrade or uninstall
-
-If you used the original manual tap pointing to `no_store.git`, stop and uninstall the old package, run `brew untap adlerjohn/no-store`, then follow the install and start steps above. Skip this migration for direct installs.
-
-To upgrade a running installation, use the following commands.
+### Uninstall
 
 ```sh
-brew update
-brew upgrade no_store
-brew services restart no_store
-```
-
-To uninstall, first unregister the login service. The exclusions file stays in your account.
-
-```sh
-brew services stop no_store
 brew uninstall no_store
 ```
 
-Optionally remove the tap with `brew untap adlerjohn/no-store`. Use `brew test no_store` to check an installed package.
+Homebrew stops the process and removes the login item, executable, and command. It keeps `~/Library/Application Support/no_store/exclusions.json` so a later installation can reuse your rules. To remove the tap too, run `brew untap adlerjohn/no-store`.
 
-Homebrew also installs the `no_store` command on your PATH. Use `no_store status` to check the login job, or `no_store stop` and `no_store start` to control it through Homebrew. macOS may ask for folder access again when you change builds.
+### Upgrade
+
+Run `brew update` followed by `brew upgrade no_store`. The cask registers the new executable automatically.
+
+### One-time migration from earlier installs
+
+The 0.1.0 formula used Homebrew Services. Remove that version before installing the cask. If you already have the cask, skip this step.
+
+```sh
+brew services stop no_store
+brew uninstall --formula no_store
+brew install adlerjohn/no-store/no_store
+```
+
+If the old tap pointed directly at `no_store.git`, run `brew untap adlerjohn/no-store` after uninstalling and before the new install. For a manual source installation, run `make uninstall` from its checkout before switching. Exclusions are preserved.
 
 ## Install from a source checkout
 
@@ -89,16 +83,16 @@ For heavy builds, put the busiest directories first. macOS supports up to eight 
 * Existing files are left alone. A rapid recreation within 60 seconds can remain until another qualifying event. If an event is lost, the cooldown table fills, or a protected queue backs up, the agent favors skipping cleanup over scanning or repeated retries.
 * For a narrower watch, stop the agent and run `.build/no_store /absolute/path/to/folder` in the foreground. End with Ctrl-C. Use only a directory you own.
 
-## Updating the Homebrew formula
+## Publishing a Homebrew release
 
-Commit source changes before updating [the source formula](Formula/no_store.rb). Set the pinned Git revision to the full output of `git rev-parse HEAD` and increment the version. Then prepare the release in a separate clone of the [private tap](https://github.com/adlerjohn/homebrew-no-store).
+Commit the source changes, then prepare a new version in a separate clone of [the tap](https://github.com/adlerjohn/homebrew-no-store). The helper uses the source repository's HEAD by default. Supply `--revision` to pin a different commit.
 
 ```sh
-python3 Tools/prepare_tap.py ../homebrew-no-store
+python3 Tools/prepare_tap.py ../homebrew-no-store 0.2.1
 git -C ../homebrew-no-store status --short
 ```
 
-Review and publish the source changes and the tap's generated formula and archive. Keep each version immutable. Verify with `brew update`, `brew upgrade no_store` and `brew test no_store`.
+Review the generated cask and checksummed source archive. Publish both repositories. Keep published versions immutable. On a test account, verify that installation starts the service with `no_store status` and `python3 Tests/installed.py`. After uninstall, verify that `launchctl print "gui/$(id -u)/com.github.adlerjohn.no-store"` finds no job and the plist is gone. Repeat installation to confirm the directory rules survive.
 
 ## Measurements
 
