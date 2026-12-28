@@ -21,7 +21,7 @@ jobs:
       github.repository == 'adlerjohn/no-store' &&
       ((github.event_name == 'push' && github.event.created && !github.event.deleted) ||
        (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'))
-    runs-on: macos-15
+    runs-on: macos-latest
     timeout-minutes: 15
     environment:
       name: homebrew
