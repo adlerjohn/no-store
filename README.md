@@ -87,14 +87,20 @@ For heavy builds, put the busiest directories first. macOS supports up to eight 
 
 ## Publishing a Homebrew release
 
-Commit the source changes, then prepare a new version in a separate clone of [the tap](https://github.com/adlerjohn/homebrew-tap). The helper uses the source repository's HEAD by default. Supply `--revision` to pin a different commit.
+Push the release commit to `main` first, then push one new stable tag. For example, to release version 0.3.1 from a clean, up-to-date main branch, run
 
 ```sh
-python3 Tools/prepare_tap.py ../homebrew-tap 0.3.1
-git -C ../homebrew-tap status --short
+git tag -a v0.3.1 -m "Release 0.3.1"
+git push origin v0.3.1
 ```
 
-Review the generated cask and checksummed source archive. Publish both repositories. Keep published versions immutable. On a test account, verify that installation starts the service with `no-store status` and `python3 Tests/installed.py`. After uninstall, verify that `launchctl print "gui/$(id -u)/com.github.adlerjohn.no-store"` finds no job and the plist is gone. Repeat installation to confirm the directory rules survive.
+The [Release to Homebrew workflow](https://github.com/adlerjohn/no-store/actions/workflows/homebrew.yml) accepts `vX.Y.Z` or `X.Y.Z` without leading zeros. Prerelease tags are ignored. The tagged commit must be on the history of `main` and include the workflow. No GitHub Release object is needed.
+
+The workflow checks the tag, runs `make test` on macOS and builds a checksummed source archive from the exact commit. It pushes only the versioned archive and `Casks/no-store.rb` to [the tap](https://github.com/adlerjohn/homebrew-tap). Older versions are skipped. Repeating the same release is harmless. A conflicting commit for the currently published version fails. Never move a published tag.
+
+For a preview, select **Run workflow** on `main` and enter a version newer than the published one. This runs the same tests and a Git push with `--dry-run`. It does not create a tag or update the tap. For a transient failure on a real tag, rerun the original push workflow from Actions.
+
+The `homebrew` Actions environment holds `HOMEBREW_TAP_DEPLOY_KEY`. Its matching write-enabled SSH deploy key is attached only to `adlerjohn/homebrew-tap`. To revoke access, remove the deploy key from the tap and delete the environment secret. The key can write to the entire tap, so review workflow changes and restrict who can push release tags.
 
 ## Measurements
 
