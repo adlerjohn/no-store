@@ -25,7 +25,7 @@ def snapshot():
         ["launchctl", "print", f"gui/{os.getuid()}/com.github.adlerjohn.no-store"],
         stdout=subprocess.PIPE, text=True, stderr=subprocess.DEVNULL)
     if result.returncode == 0 and "state = running" not in result.stdout:
-        raise SystemExit("Agent loaded but not running. Check ./agent status.")
+        raise SystemExit("Agent loaded but not running. Check ./no_store status.")
     return dict(time=time.time(), charge=capacity, full=maximum,
                 agent=result.returncode == 0)
 

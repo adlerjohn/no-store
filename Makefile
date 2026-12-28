@@ -17,7 +17,7 @@ benchmark: build .build/measure
 	/usr/bin/python3 Benchmarks/run.py
 
 install: build
-	./agent install
+	./no_store install
 
 uninstall:
-	./agent uninstall
+	./no_store uninstall

@@ -19,14 +19,14 @@ Each enabled trial recorded one interrupt wake, zero or one package-idle wakes, 
 
 ## Installed agent
 
-The installed background agent watched the home directory during [a 90.01-second observation](installed.jsonl) with normal workspace activity and no deliberate cleanup workload in that tree. It used 1.016 ms of CPU time (about 0.0011% of one core), ended at 1.657 MiB of physical footprint, and recorded zero interrupt wakes, package-idle wakes and attributed write bytes. It held no power assertion when checked. This short awake sample cannot establish overnight drain. Reproduce with `make .build/measure` and `python3 Benchmarks/run.py PID 90` using the PID from `./agent status`.
+The installed background agent watched the home directory during [a 90.01-second observation](installed.jsonl) with normal workspace activity and no deliberate cleanup workload in that tree. It used 1.016 ms of CPU time (about 0.0011% of one core), ended at 1.657 MiB of physical footprint, and recorded zero interrupt wakes, package-idle wakes and attributed write bytes. It held no power assertion when checked. This short awake sample cannot establish overnight drain. Reproduce with `make .build/measure` and `python3 Benchmarks/run.py PID 90` using the PID from `./no_store status`.
 
 ## Battery and sleep test on a physical Mac
 
 The snapshot helper reads the Mac's raw battery charge counter and login-agent status. It does not run during the measurement interval. It will exit without an estimate on unsupported hardware or external power. The arithmetic and missing-sensor path were tested here. Hardware readings remain unverified.
 
 1. Install the agent. Disconnect power for each entire trial. Keep brightness, power mode, network, applications, workload, and starting charge comparable. Avoid external displays that supply power.
-2. Check `./agent status` for an enabled trial. Use `./agent stop` for a disabled one and `./agent start` to resume. Do not restart or change agent state during a trial.
+2. Check `./no_store status` for an enabled trial. Use `./no_store stop` for a disabled one and `./no_store start` to resume. Do not restart or change agent state during a trial.
 3. Take the first snapshot, wait for the trial, then run the second command. The first command overwrites the previous starting snapshot.
 
 ```sh

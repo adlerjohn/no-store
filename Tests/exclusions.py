@@ -7,7 +7,7 @@ from tempfile import TemporaryDirectory
 from time import monotonic, sleep
 import select
 
-agent = Path("agent").resolve()
+cli = Path("no_store").resolve()
 binary = Path(".build/no_store").resolve()
 data = b"\x00\x00\x00\x01Bud1" + bytes(4096)
 
@@ -21,7 +21,7 @@ def store(directory):
 
 def command(*args, success=True):
     # Use the helper directly with a disposable HOME. Never touch the live job.
-    result = run(["/usr/bin/python3", agent.parent / "Tools/exclusions.py",
+    result = run(["/usr/bin/python3", cli.parent / "Tools/exclusions.py",
                   config, project, *args], env=dict(os.environ, HOME=str(root)),
                  capture_output=True, text=True)
     assert (result.returncode == 0) == success, (args, result.stderr)

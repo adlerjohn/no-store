@@ -60,5 +60,5 @@ PY
         rm -f "$directory/no_store" "$plist" "$directory/exclusions.lock"
         rmdir "$directory" 2>/dev/null || true
         ;;
-    *) echo "Usage: ./agent install|stop|start|status|uninstall|exclude DIR...|include DIR...|exclusions" >&2; exit 2 ;;
+    *) echo "Usage: ./no_store install|stop|start|status|uninstall|exclude DIR...|include DIR...|exclusions" >&2; exit 2 ;;
 esac

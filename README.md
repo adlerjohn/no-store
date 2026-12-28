@@ -9,7 +9,7 @@ Use a normal user account in a macOS desktop session with Xcode Command Line Too
 ```sh
 make test
 make install
-./agent status
+./no_store status
 python3 Tests/installed.py
 ```
 
@@ -18,8 +18,8 @@ Installation copies the executable into `~/Library/Application Support/no_store/
 macOS can request access separately for Documents, Desktop, and Downloads. Allow only folders you want cleaned. Each has its own queue so a pending permission dialog does not stop ordinary cleanup. If you decline, that location may retain files. A new build may prompt again. Check specific folders with `python3 Tests/installed.py "$HOME/Documents"`. This only creates temporary fixtures.
 
 ```sh
-./agent stop       # pause until next login or manual start
-./agent start      # resume after stopping
+./no_store stop       # pause until next login or manual start
+./no_store start      # resume after stopping
 make uninstall     # unload and remove the installed executable and login item
 ```
 
@@ -28,16 +28,16 @@ make uninstall     # unload and remove the installed executable and login item
 Run these commands from the checkout after installing. Replace the example paths with your own.
 
 ```sh
-./agent exclude "$HOME/Projects/compiler/build" "$HOME/Agent Work"
-./agent exclusions
-./agent include "$HOME/Projects/compiler/build"
+./no_store exclude "$HOME/Projects/compiler/build" "$HOME/Agent Work"
+./no_store exclusions
+./no_store include "$HOME/Projects/compiler/build"
 ```
 
 Each exclusion covers that directory and every descendant. A rule for `build` leaves `build-other` alone. Paths may be absolute or relative to your working directory. Use directories inside your home folder. They may be created later. Existing symlinks resolve to their targets. Use literal paths, without wildcards.
 
 The list is private to your account and persists across updates in `~/Library/Application Support/no_store/exclusions.json`. Changes restart the running agent to rebuild its event filters. A paused agent stays paused. Removing a rule restores cleanup for newly created files. Other matching rules, including excluded parent directories and built-in exclusions, still apply. The service never scans a previously excluded tree.
 
-For heavy builds, put the busiest directories first. macOS supports up to eight native filters. The agent reserves one for `~/Library`, prioritizes user paths for the remaining seven, then uses spare slots for busy hidden folders such as `~/.codex`. All rules still prevent cleanup even if the native limit is reached. Extra paths may still generate events. Run `./agent exclusions` to list your own rules. Uninstalling preserves your preferences.
+For heavy builds, put the busiest directories first. macOS supports up to eight native filters. The agent reserves one for `~/Library`, prioritizes user paths for the remaining seven, then uses spare slots for busy hidden folders such as `~/.codex`. All rules still prevent cleanup even if the native limit is reached. Extra paths may still generate events. Run `./no_store exclusions` to list your own rules. Uninstalling preserves your preferences.
 
 ## Scope and limits
 
