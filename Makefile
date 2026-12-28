@@ -15,6 +15,7 @@ test: build
 	/usr/bin/python3 Tests/integration.py
 	/usr/bin/python3 Tests/exclusions.py
 	/usr/bin/python3 Tests/migration.py
+	/usr/bin/python3 Tests/release.py
 
 benchmark: build .build/measure
 	/usr/bin/python3 Benchmarks/run.py

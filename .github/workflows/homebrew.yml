@@ -1,0 +1,64 @@
+name: Release to Homebrew
+
+on:
+  push:
+    tags:
+      - 'v[0-9]+.[0-9]+.[0-9]+'
+      - '[0-9]+.[0-9]+.[0-9]+'
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Stable version to preview without publishing (e.g. v0.3.1)
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  release:
+    if: >-
+      github.repository == 'adlerjohn/no-store' &&
+      ((github.event_name == 'push' && github.event.created && !github.event.deleted) ||
+       (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'))
+    runs-on: macos-15
+    timeout-minutes: 15
+    environment:
+      name: homebrew
+      deployment: false
+    steps:
+      - name: Verify tagged commit and check out the exact source
+        shell: bash
+        run: |
+          set -euo pipefail
+          git clone -q --no-checkout https://github.com/adlerjohn/no-store.git .
+          commit=$(git rev-parse --verify "${GITHUB_SHA}^{commit}")
+          if [[ "$GITHUB_EVENT_NAME" == push ]]; then
+            test "$(git rev-parse --verify "${GITHUB_REF}^{commit}")" = "$commit"
+          fi
+          git merge-base --is-ancestor "$commit" origin/main
+          git checkout -q --detach "$commit"
+
+      - name: Run Swift, migration, and release tests
+        run: make test
+
+      - name: Prepare the archive and push the cask
+        shell: bash
+        env:
+          TAP_KEY: ${{ secrets.HOMEBREW_TAP_DEPLOY_KEY }}
+          PREVIEW: ${{ inputs.version }}
+        run: |
+          set -euo pipefail
+          umask 077
+          keydir=$(mktemp -d "$RUNNER_TEMP/tap.XXXXXXXX")
+          trap 'rm -f "$keydir/key" "$keydir/known_hosts"; rmdir "$keydir"' EXIT
+          printf '%s\n' "$TAP_KEY" > "$keydir/key"
+          unset TAP_KEY
+          # GitHub's published Ed25519 SSH host key.
+          echo 'github.com ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOMqqnkVzrm0SdG6UOoqKLsabgH5C9okWi0dh2l9GKJl' > "$keydir/known_hosts"
+          export GIT_SSH_COMMAND="ssh -i '$keydir/key' -o IdentitiesOnly=yes -o BatchMode=yes -o StrictHostKeyChecking=yes -o UserKnownHostsFile='$keydir/known_hosts'"
+          if [[ "$GITHUB_EVENT_NAME" == workflow_dispatch ]]; then
+            python3 Tools/publish_tap.py --dry-run "$PREVIEW"
+          else
+            python3 Tools/publish_tap.py "$GITHUB_REF_NAME"
+          fi
