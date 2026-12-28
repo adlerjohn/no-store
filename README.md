@@ -4,7 +4,7 @@ A Swift login agent for macOS that removes newly created Finder `.DS_Store` file
 
 ## Install with Homebrew
 
-Use a regular macOS login with Homebrew, Xcode Command Line Tools, and Git read access to the [private Homebrew tap](https://github.com/adlerjohn/homebrew-no-store).
+Use your regular macOS account with Homebrew and the Xcode Command Line Tools installed. The [Homebrew tap](https://github.com/adlerjohn/homebrew-no-store) is public. No GitHub sign-in is required.
 
 ```sh
 brew install adlerjohn/no-store/no_store
