@@ -1,0 +1,22 @@
+.PHONY: build test benchmark install uninstall
+build: .build/no_store
+
+.build/no_store: Sources/main.swift
+	mkdir -p .build
+	xcrun swiftc -O -module-cache-path .build/modules -o $@ $<
+
+.build/measure: Benchmarks/measure.c
+	mkdir -p .build
+	xcrun clang -Wall -O2 -o $@ $<
+
+test: build
+	/usr/bin/python3 Tests/integration.py
+
+benchmark: build .build/measure
+	/usr/bin/python3 Benchmarks/run.py
+
+install: build
+	./agent install
+
+uninstall:
+	./agent uninstall

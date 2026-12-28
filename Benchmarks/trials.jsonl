@@ -1,0 +1,12 @@
+{"mode": "ordinary", "enabled": false, "writer_ms": 391.59, "stores_left": 0}
+{"mode": "ordinary", "enabled": true, "writer_ms": 429.17, "cpu_ms": 4.743791, "interrupt_wakes": 1, "idle_wakes": 1, "write_bytes": 0, "footprint_mib": 1.72, "stores_left": 0}
+{"mode": "ordinary", "enabled": true, "writer_ms": 416.21, "cpu_ms": 6.131333, "interrupt_wakes": 1, "idle_wakes": 0, "write_bytes": 0, "footprint_mib": 1.72, "stores_left": 0}
+{"mode": "ordinary", "enabled": false, "writer_ms": 421.97, "stores_left": 0}
+{"mode": "ordinary", "enabled": false, "writer_ms": 383.46, "stores_left": 0}
+{"mode": "ordinary", "enabled": true, "writer_ms": 381.15, "cpu_ms": 5.558833, "interrupt_wakes": 1, "idle_wakes": 1, "write_bytes": 0, "footprint_mib": 1.72, "stores_left": 0}
+{"mode": "mixed", "enabled": false, "writer_ms": 399.85, "stores_left": 100}
+{"mode": "mixed", "enabled": true, "writer_ms": 397.62, "cpu_ms": 20.333167, "interrupt_wakes": 1, "idle_wakes": 1, "write_bytes": 0, "footprint_mib": 1.813, "stores_left": 0}
+{"mode": "mixed", "enabled": true, "writer_ms": 565.29, "cpu_ms": 27.848959, "interrupt_wakes": 1, "idle_wakes": 0, "write_bytes": 0, "footprint_mib": 1.813, "stores_left": 0}
+{"mode": "mixed", "enabled": false, "writer_ms": 420.03, "stores_left": 100}
+{"mode": "mixed", "enabled": false, "writer_ms": 768.0, "stores_left": 100}
+{"mode": "mixed", "enabled": true, "writer_ms": 553.56, "cpu_ms": 28.443458, "interrupt_wakes": 1, "idle_wakes": 1, "write_bytes": 0, "footprint_mib": 1.813, "stores_left": 0}

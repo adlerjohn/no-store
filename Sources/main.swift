@@ -1,0 +1,160 @@
+import Foundation
+import CoreServices
+import Darwin
+
+func fail(_ message: String) -> Never {
+    FileHandle.standardError.write(Data((message + "\n").utf8))
+    exit(1)
+}
+
+let name = ".DS_Store"
+let signature: [UInt8] = [0, 0, 0, 1, 66, 117, 100, 49] // Bud1
+let packageSuffixes = [".app", ".bundle", ".framework", ".plugin", ".pkg",
+    ".photoslibrary", ".photolibrary", ".musiclibrary", ".sparsebundle",
+    ".xcodeproj", ".xcworkspace", ".pages", ".numbers", ".key", ".rtfd",
+    ".backupdb", ".nosync", ".pvm", ".vmwarevm"]
+let queue = DispatchQueue(label: "no_store.events", qos: .background)
+let changes = FSEventStreamEventFlags(kFSEventStreamEventFlagItemCreated |
+    kFSEventStreamEventFlagItemModified | kFSEventStreamEventFlagItemRenamed)
+
+// Accessed on a single serial queue after initialization.
+final class Cleaner {
+    let root: String
+    let device: dev_t
+    let started: timespec
+    private var recent: [String: UInt64] = [:]
+    private var lastWarning: UInt64?
+    private var nextPrune: UInt64 = 0
+
+    init(_ path: String) {
+        guard let canonical = realpath(path, nil) else { fail("Could not resolve directory") }
+        defer { free(canonical) }
+        root = String(cString: canonical)
+        var info = stat()
+        guard root != "/", stat(root, &info) == 0, info.st_uid == getuid(),
+              info.st_mode & S_IFMT == S_IFDIR else {
+            fail("Choose an existing directory owned by this user, other than /.")
+        }
+        device = info.st_dev
+        var now = timespec()
+        clock_gettime(CLOCK_REALTIME, &now)
+        started = now
+    }
+
+    func warn(_ message: String) {
+        let now = DispatchTime.now().uptimeNanoseconds
+        if let last = lastWarning, now - last < 60_000_000_000 { return }
+        lastWarning = now
+        NSLog("no_store: %@", message)
+    }
+
+    func process(_ path: String) {
+        guard path.hasPrefix(root + "/"), path.hasSuffix("/" + name) else { return }
+        let directory = String(path.dropLast(name.count + 1))
+        let parts = directory.dropFirst(root.count).split(separator: "/")
+        guard parts.first != "Library", parts.allSatisfy({ part in
+            let lower = part.lowercased()
+            return !lower.hasPrefix(".") && !packageSuffixes.contains(where: lower.hasSuffix)
+        }) else { return }
+
+        // Avoid repeated writes if Finder immediately restores a file we removed.
+        let now = DispatchTime.now().uptimeNanoseconds
+        let interval: UInt64 = 60_000_000_000
+        if let last = recent[directory], now - last < interval { return }
+        if recent.count >= 4096 {
+            if now < nextPrune { return }
+            nextPrune = now + 5_000_000_000
+            recent = recent.filter { now - $0.value < interval }
+            if recent.count >= 4096 { return }
+        }
+
+        // Pin the directory and avoid following symbolic links at any depth.
+        let parent = open(directory, O_RDONLY | O_DIRECTORY | O_NOFOLLOW_ANY | O_CLOEXEC)
+        guard parent >= 0 else { reportAccessFailure(); return }
+        defer { close(parent) }
+        var info = stat()
+        guard fstatat(parent, name, &info, AT_SYMLINK_NOFOLLOW) == 0,
+              info.st_dev == device, info.st_uid == getuid(), info.st_nlink == 1,
+              info.st_mode & S_IFMT == S_IFREG, info.st_size >= 8,
+              info.st_birthtimespec.tv_sec > started.tv_sec ||
+                (info.st_birthtimespec.tv_sec == started.tv_sec &&
+                 info.st_birthtimespec.tv_nsec >= started.tv_nsec) else { return }
+
+        let fd = openat(parent, name, O_RDONLY | O_CLOEXEC | O_NONBLOCK | O_NOFOLLOW)
+        guard fd >= 0 else { reportAccessFailure(); return }
+        defer { close(fd) }
+        var current = stat()
+        var bytes = [UInt8](repeating: 0, count: signature.count)
+        guard fstat(fd, &current) == 0, current.st_ino == info.st_ino,
+              current.st_dev == info.st_dev,
+              read(fd, &bytes, signature.count) == signature.count, bytes == signature,
+              fstatat(parent, name, &current, AT_SYMLINK_NOFOLLOW) == 0,
+              current.st_dev == info.st_dev, current.st_ino == info.st_ino,
+              current.st_nlink == 1 else { return }
+        if unlinkat(parent, name, 0) == 0 {
+            recent[directory] = now
+        } else { reportAccessFailure() }
+    }
+
+    func reportAccessFailure() {
+        if errno == EACCES || errno == EPERM {
+            warn("Access denied. Some folders may be protected by macOS.")
+        }
+    }
+}
+
+guard CommandLine.arguments.count == 2, getuid() != 0 else {
+    fail("Usage: no_store <directory> (run as your login user)")
+}
+// A macOS privacy prompt can block open() indefinitely. Isolate each
+// protected folder from normal cleanup, and bound queued work per folder.
+final class ProtectedFolder {
+    let worker = Cleaner(CommandLine.arguments[1])
+    let pending = DispatchSemaphore(value: 256)
+    let tasks = DispatchQueue(label: "no_store.protected", qos: .background)
+
+    func submit(_ path: String) {
+        guard pending.wait(timeout: .now()) == .success else {
+            cleaner.warn("Protected folder backlog full. Some stores may remain.")
+            return
+        }
+        tasks.async { [self] in
+            defer { pending.signal() }
+            worker.process(path)
+        }
+    }
+}
+
+let cleaner = Cleaner(CommandLine.arguments[1])
+let protected = ["Desktop", "Documents", "Downloads"].map {
+    (cleaner.root + "/" + $0 + "/", ProtectedFolder())
+}
+let flags = FSEventStreamCreateFlags(kFSEventStreamCreateFlagFileEvents |
+                                    kFSEventStreamCreateFlagIgnoreSelf)
+guard let stream = FSEventStreamCreate(nil, { _, _, count, paths, flags, _ in
+    let items = paths.assumingMemoryBound(to: UnsafePointer<CChar>.self)
+    for index in 0..<count {
+        let event = flags[index]
+        if event & FSEventStreamEventFlags(kFSEventStreamEventFlagMustScanSubDirs) != 0 {
+            cleaner.warn("Events coalesced or lost. Some stores may remain.")
+        }
+        guard event & changes != 0,
+              event & FSEventStreamEventFlags(kFSEventStreamEventFlagItemIsFile) != 0,
+              let base = strrchr(items[index], 47), strcmp(base + 1, ".DS_Store") == 0,
+              let path = String(validatingCString: items[index]) else { continue }
+        if let (_, folder) = protected.first(where: { path.hasPrefix($0.0) }) {
+            folder.submit(path)
+        } else {
+            cleaner.process(path)
+        }
+    }
+}, nil, [cleaner.root] as CFArray, FSEventStreamEventId(kFSEventStreamEventIdSinceNow),
+    2.0, flags) else { fail("Could not create FSEvents stream") }
+
+let ignored = ["Library", ".Trash", ".cache", ".config", ".local", ".npm", ".codex", ".swiftpm"]
+    .map { cleaner.root + "/" + $0 }
+_ = FSEventStreamSetExclusionPaths(stream, ignored as CFArray)
+FSEventStreamSetDispatchQueue(stream, queue)
+guard FSEventStreamStart(stream) else { fail("Could not start FSEvents stream") }
+FileHandle.standardOutput.write(Data("ready\n".utf8))
+dispatchMain()

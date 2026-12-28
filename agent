@@ -1,0 +1,45 @@
+#!/bin/bash
+# Manage only this user's no_store LaunchAgent.
+set -eu
+cd "$(dirname "$0")"
+label=com.github.adlerjohn.no-store
+domain="gui/$(id -u)"
+directory="$HOME/Library/Application Support/no_store"
+plist="$HOME/Library/LaunchAgents/$label.plist"
+if [ "$(id -u)" -eq 0 ]; then echo "Run as your login user." >&2; exit 1; fi
+
+stop() {
+    if launchctl print "$domain/$label" >/dev/null 2>&1; then
+        launchctl bootout "$domain/$label"
+    fi
+}
+
+case "${1:-}" in
+    install)
+        umask 077
+        mkdir -p "$directory" "$HOME/Library/LaunchAgents"
+        install -m 700 .build/no_store "$directory/no_store.new"
+        /usr/bin/python3 - "$label" "$directory/no_store" "$HOME" "$plist.new" <<'PY'
+import plistlib, sys
+_, label, executable, root, plist = sys.argv
+with open(plist, "wb") as out:
+    plistlib.dump(dict(Label=label, ProgramArguments=[executable, root],
+                       ProcessType="Background", RunAtLoad=True,
+                       KeepAlive=dict(SuccessfulExit=False), ThrottleInterval=30), out)
+PY
+        plutil -lint "$plist.new"
+        stop
+        mv -f "$directory/no_store.new" "$directory/no_store"
+        mv -f "$plist.new" "$plist"
+        launchctl bootstrap "$domain" "$plist"
+        ;;
+    stop) stop ;;
+    start) launchctl bootstrap "$domain" "$plist" ;;
+    status) launchctl print "$domain/$label" ;;
+    uninstall)
+        stop
+        rm -f "$directory/no_store" "$plist"
+        rmdir "$directory" 2>/dev/null || true
+        ;;
+    *) echo "Usage: ./agent install|stop|start|status|uninstall" >&2; exit 2 ;;
+esac
