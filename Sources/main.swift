@@ -14,6 +14,7 @@ let packageSuffixes = [".app", ".bundle", ".framework", ".plugin", ".pkg",
     ".xcodeproj", ".xcworkspace", ".pages", ".numbers", ".key", ".rtfd",
     ".backupdb", ".nosync", ".pvm", ".vmwarevm"]
 let queue = DispatchQueue(label: "no-store.events", qos: .background)
+let directoryFlags = O_RDONLY | O_DIRECTORY | O_NOFOLLOW_ANY | O_CLOEXEC
 let changes = FSEventStreamEventFlags(kFSEventStreamEventFlagItemCreated |
     kFSEventStreamEventFlagItemModified | kFSEventStreamEventFlagItemRenamed)
 
@@ -48,7 +49,7 @@ final class Cleaner {
         NSLog("no-store: %@", message)
     }
 
-    func process(_ path: String) {
+    func process(_ path: String, directoryDenied: ((String) -> Void)? = nil) {
         guard path.hasPrefix(root + "/"), path.hasSuffix("/" + name) else { return }
         let directory = String(path.dropLast(name.count + 1))
         let parts = directory.dropFirst(root.count).split(separator: "/")
@@ -69,8 +70,11 @@ final class Cleaner {
         }
 
         // Pin the directory and avoid following symbolic links at any depth.
-        let parent = open(directory, O_RDONLY | O_DIRECTORY | O_NOFOLLOW_ANY | O_CLOEXEC)
-        guard parent >= 0 else { reportAccessFailure(); return }
+        let parent = open(directory, directoryFlags)
+        guard parent >= 0 else {
+            if reportAccessFailure() { directoryDenied?(directory) }
+            return
+        }
         defer { close(parent) }
         var info = stat()
         guard fstatat(parent, name, &info, AT_SYMLINK_NOFOLLOW) == 0,
@@ -96,10 +100,11 @@ final class Cleaner {
         } else { reportAccessFailure() }
     }
 
-    func reportAccessFailure() {
-        if errno == EACCES || errno == EPERM {
-            warn("Access denied. Some folders may be protected by macOS.")
-        }
+    @discardableResult
+    func reportAccessFailure() -> Bool {
+        guard errno == EACCES || errno == EPERM else { return false }
+        warn("Access denied. Some folders may be protected by macOS.")
+        return true
     }
 }
 
@@ -112,6 +117,46 @@ final class ProtectedFolder {
     let worker = Cleaner(CommandLine.arguments[1])
     let pending = DispatchSemaphore(value: 256)
     let tasks = DispatchQueue(label: "no-store.protected", qos: .background)
+    let root: String
+    private let marker: String?
+    // After initialization only the folder's serial queue reads or writes this.
+    private var skipped = false
+
+    init(_ name: String, config: String?) {
+        root = worker.root + "/" + name
+        marker = config.map {
+            URL(fileURLWithPath: $0).deletingLastPathComponent()
+                .appendingPathComponent("denied-" + name).path
+        }
+        if let marker = marker {
+            var info = stat()
+            if lstat(marker, &info) == 0 {
+                skipped = true
+            } else if errno != ENOENT {
+                skipped = true
+                NSLog("no-store: Couldn't read folder settings. Skipping until restart.")
+            }
+        }
+    }
+
+    private func directoryDenied(_ directory: String) {
+        // A locked descendant alone must not disable a whole protected folder.
+        // Only check the root after an access error, never at login.
+        if directory != root {
+            let fd = open(root, directoryFlags)
+            if fd >= 0 { close(fd); return }
+            guard errno == EPERM || errno == EACCES else { return }
+        }
+        skipped = true
+        guard let marker = marker else { return }
+        // Each queue creates its own marker without rewriting shared settings.
+        let fd = open(marker, O_WRONLY | O_CREAT | O_EXCL | O_CLOEXEC, 0o600)
+        if fd >= 0 {
+            close(fd)
+        } else if errno != EEXIST {
+            NSLog("no-store: Couldn't save folder denial. Skipping until restart.")
+        }
+    }
 
     func submit(_ path: String) {
         guard pending.wait(timeout: .now()) == .success else {
@@ -120,20 +165,22 @@ final class ProtectedFolder {
         }
         tasks.async { [self] in
             defer { pending.signal() }
-            worker.process(path)
+            guard !skipped else { return }
+            worker.process(path, directoryDenied: directoryDenied)
         }
     }
 }
 
 let cleaner = Cleaner(CommandLine.arguments[1])
+let config = CommandLine.arguments.dropFirst(2).first
 let exclusions: Exclusions
 do {
-    exclusions = try Exclusions(root: cleaner.root, config: CommandLine.arguments.dropFirst(2).first)
+    exclusions = try Exclusions(root: cleaner.root, config: config)
 } catch {
     fail("Cannot read exclusions. Refusing to run cleanup: " + error.localizedDescription)
 }
 let protected = ["Desktop", "Documents", "Downloads"].map {
-    (cleaner.root + "/" + $0 + "/", ProtectedFolder())
+    ProtectedFolder($0, config: config)
 }
 let flags = FSEventStreamCreateFlags(kFSEventStreamCreateFlagFileEvents |
                                     kFSEventStreamCreateFlagIgnoreSelf)
@@ -149,7 +196,7 @@ guard let stream = FSEventStreamCreate(nil, { _, _, count, paths, flags, _ in
               let base = strrchr(items[index], 47), strcmp(base + 1, ".DS_Store") == 0,
               let path = String(validatingCString: items[index]),
               !exclusions.contains(path) else { continue }
-        if let (_, folder) = protected.first(where: { path.hasPrefix($0.0) }) {
+        if let folder = protected.first(where: { exclusions.matches(path, prefix: $0.root + "/") }) {
             folder.submit(path)
         } else {
             cleaner.process(path)

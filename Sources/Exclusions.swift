@@ -40,10 +40,12 @@ struct Exclusions {
         prefixes = paths.map { $0 + "/" }
     }
 
+    func matches(_ path: String, prefix: String) -> Bool {
+        if caseSensitive { return path.hasPrefix(prefix) }
+        return path.range(of: prefix, options: [.anchored, .caseInsensitive]) != nil
+    }
+
     func contains(_ path: String) -> Bool {
-        prefixes.contains { prefix in
-            if caseSensitive { return path.hasPrefix(prefix) }
-            return path.range(of: prefix, options: [.anchored, .caseInsensitive]) != nil
-        }
+        prefixes.contains { matches(path, prefix: $0) }
     }
 }

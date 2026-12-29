@@ -82,7 +82,7 @@ PY
             exit 1
         fi
         ;;
-    exclude|include|exclusions)
+    exclude|include|exclusions|skip|retry|skipped)
         umask 077
         mkdir -p "$directory"
         result=$(/usr/bin/python3 Tools/exclusions.py "$config" "$caller" "$@")
@@ -93,9 +93,9 @@ PY
                 # Reload the job rather than waiting out launchd's crash throttle.
                 stop
                 launchctl bootstrap "$domain" "$plist"
-                echo "Updated exclusions and restarted no-store."
+                echo "Updated settings and restarted no-store."
             else
-                echo "Saved exclusions for the next start."
+                echo "Saved settings for the next start."
             fi
         fi
         ;;
@@ -108,5 +108,5 @@ PY
         rm -f "$plist" "$directory/exclusions.lock"
         rmdir "$directory" 2>/dev/null || true
         ;;
-    *) echo "Usage: no-store install|stop|start|status|uninstall|exclude DIR...|include DIR...|exclusions" >&2; exit 2 ;;
+    *) echo "Usage: no-store install|stop|start|status|uninstall|exclude DIR...|include DIR...|exclusions|skip NAME...|retry NAME...|skipped" >&2; exit 2 ;;
 esac

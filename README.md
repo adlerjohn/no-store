@@ -20,7 +20,7 @@ Check the job with `no-store status`. To pause cleanup for the current session u
 brew uninstall no-store
 ```
 
-Homebrew stops the process and removes the login item, executable, and command. It keeps `~/Library/Application Support/no-store/exclusions.json` so a later installation can reuse your rules.
+Homebrew stops the process and removes the login item, executable, and command. It keeps your settings in `~/Library/Application Support/no-store/` so a later installation can reuse them.
 
 If you no longer use any utilities from this tap, you can remove it too.
 
@@ -45,13 +45,27 @@ python3 Tests/installed.py
 
 Installation copies the executable into `~/Library/Application Support/no-store/` and registers `~/Library/LaunchAgents/com.github.adlerjohn.no-store.plist` for the current login and subsequent logins. The checkout is independent of the installed copy. Repeat `make install` to update it. No root access or Endpoint Security entitlement is needed.
 
-macOS can request access separately for Documents, Desktop, and Downloads. Allow only folders you want cleaned. Each has its own queue so a pending permission dialog does not stop ordinary cleanup. If you decline, that location may retain files. A new build may prompt again. Check specific folders with `python3 Tests/installed.py "$HOME/Documents"`. This only creates temporary fixtures.
-
 ```sh
 ./no-store stop       # pause until next login or manual start
 ./no-store start      # resume after stopping
 make uninstall        # unload and remove the installed executable and login item
 ```
+
+## Protected folders
+
+macOS may ask separately for access to Desktop, Documents, and Downloads. Each has its own queue so a pending dialog doesn't block cleanup elsewhere. If access to a protected folder is denied, no-store remembers that choice and skips the entire folder before opening it again, including after a Homebrew upgrade. A locked file or subfolder alone won't disable the rest of the folder.
+
+The agent saves an empty file such as `denied-Documents` in `~/Library/Application Support/no-store/`. These markers survive reinstalls, leave `exclusions.json` unchanged, and use none of the eight native event filters. macOS can still send events for skipped folders.
+
+Version 0.3.1 and earlier didn't save denials, so the first upgrade with this feature may prompt once per folder. The commands below are available in the updated source. For a source checkout, use `./no-store` in place of `no-store`.
+
+```sh
+no-store skipped          # list remembered folders
+no-store skip Documents   # skip without waiting for a prompt
+no-store retry Documents  # forget the skip and try on the next matching event
+```
+
+Use the names `Desktop`, `Documents`, or `Downloads`. These commands only control no-store. If you want to resume cleanup after denying access, allow the folder in **System Settings → Privacy & Security → Files and Folders**, then run `no-store retry` with the folder name. If access is still denied, the agent will remember it again.
 
 ## Exclude build or agent directories
 
