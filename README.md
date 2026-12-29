@@ -20,25 +20,17 @@ Check the job with `no-store status`. To pause cleanup for the current session u
 brew uninstall no-store
 ```
 
-Homebrew stops the process and removes the login item, executable, and command. It keeps `~/Library/Application Support/no-store/exclusions.json` so a later installation can reuse your rules. To remove the tap too, run `brew untap adlerjohn/tap`.
+Homebrew stops the process and removes the login item, executable, and command. It keeps `~/Library/Application Support/no-store/exclusions.json` so a later installation can reuse your rules.
+
+If you no longer use any utilities from this tap, you can remove it too.
+
+```sh
+brew untap adlerjohn/tap
+```
 
 ### Upgrade
 
 Run `brew update` followed by `brew upgrade no-store`. The cask registers the new executable automatically.
-
-### Migrating from `no_store`
-
-If you have the 0.2.0 cask, remove it and its old tap before installing the renamed package.
-
-```sh
-brew uninstall no_store
-brew untap adlerjohn/no-store
-brew install adlerjohn/tap/no-store
-```
-
-The installer moves your existing `exclusions.json` from `~/Library/Application Support/no_store/` into `~/Library/Application Support/no-store/` on first install. If the new location already has a file, it takes precedence and both files stay intact.
-
-For the older 0.1.0 formula, run `brew services stop no_store` and `brew uninstall --formula no_store` in place of the first command. For a manual installation, run `make uninstall` from the original checkout before switching. The login label stays `com.github.adlerjohn.no-store`.
 
 ## Install from a source checkout
 
