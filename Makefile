@@ -16,6 +16,7 @@ test: build
 	/usr/bin/python3 Tests/exclusions.py
 	/usr/bin/python3 Tests/denials.py
 	/usr/bin/python3 Tests/migration.py
+	/usr/bin/python3 Tests/cask_install.py
 	/usr/bin/python3 Tests/release.py
 
 benchmark: build .build/measure

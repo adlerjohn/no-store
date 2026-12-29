@@ -63,6 +63,16 @@ case "${1:-}" in
         if [ "$1" = install ]; then
             install -m 700 .build/no-store "$directory/no-store.new"
         fi
+        # brew filters the caller's environment before running cask scripts.
+        # Seed the same markers as "skip" before the agent can receive events.
+        skip_protected=${NO_STORE_SKIP_PROTECTED:-0}
+        if [ "$1" = cask-install ]; then
+            skip_protected=${HOMEBREW_NO_STORE_SKIP_PROTECTED:-$skip_protected}
+        fi
+        if [ "$skip_protected" = 1 ]; then
+            /usr/bin/python3 Tools/exclusions.py "$config" "$caller" skip Desktop Documents Downloads >/dev/null
+            echo "Skipping Desktop, Documents, and Downloads."
+        fi
         /usr/bin/python3 - "$label" "$executable" "$HOME" "$plist.new" "$config" <<'PY'
 import plistlib, sys
 _, label, executable, root, plist, config = sys.argv

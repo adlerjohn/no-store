@@ -47,6 +47,7 @@ with TemporaryDirectory() as tmp:
     mock.write_text('#!/bin/sh\ncase "$1" in print) exit 1;; bootstrap) exit 0;; *) exit 2;; esac\n')
     mock.chmod(0o700)
     env = dict(os.environ, HOME=str(home), PATH=f"{home}:/usr/bin:/bin:/usr/sbin:/sbin")
+    env.pop("NO_STORE_SKIP_PROTECTED", None)
     support = home / "Library/Application Support/no-store"
     config = support / "exclusions.json"
     # Fill the seven user slots. The eighth native slot is reserved for Library.

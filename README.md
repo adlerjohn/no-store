@@ -14,6 +14,16 @@ Homebrew adds the tap, builds the Swift executable locally, and starts the login
 
 Check the job with `no-store status`. To pause cleanup for the current session use `no-store stop`. Resume with `no-store start`. These commands are optional.
 
+### Unattended installation
+
+Starting with the first release after 0.3.1, use this command to skip Desktop, Documents, and Downloads before the agent starts. The LaunchAgent still needs a graphical login session.
+
+```sh
+HOMEBREW_NO_STORE_SKIP_PROTECTED=1 brew install adlerjohn/tap/no-store
+```
+
+Keep the `HOMEBREW_` prefix. Homebrew filters out `NO_STORE_SKIP_PROTECTED` before the cask runs. Only `1` enables the option. Omitting it or setting it to `0` preserves existing choices. Skips persist across upgrades and use none of the eight native filters. Check them with `no-store skipped` or resume a folder with `no-store retry Documents`.
+
 ### Uninstall
 
 ```sh
@@ -42,6 +52,8 @@ make install
 ./no-store status
 python3 Tests/installed.py
 ```
+
+For an unattended source install, use `NO_STORE_SKIP_PROTECTED=1 make install` in place of `make install`.
 
 Installation copies the executable into `~/Library/Application Support/no-store/` and registers `~/Library/LaunchAgents/com.github.adlerjohn.no-store.plist` for the current login and subsequent logins. The checkout is independent of the installed copy. Repeat `make install` to update it. No root access or Endpoint Security entitlement is needed.
 
