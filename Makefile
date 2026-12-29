@@ -13,6 +13,7 @@ build: .build/no-store
 
 test: build
 	/usr/bin/python3 Tests/integration.py
+	/usr/bin/python3 Tests/retries.py
 	/usr/bin/python3 Tests/exclusions.py
 	/usr/bin/python3 Tests/denials.py
 	/usr/bin/python3 Tests/migration.py

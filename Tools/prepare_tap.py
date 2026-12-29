@@ -32,6 +32,8 @@ def prepare(tap, version, ref):
   desc "Clean up new Finder .DS_Store files using macOS file system events"
   homepage "https://github.com/adlerjohn/no-store"
 
+  depends_on macos: :tahoe
+
   installer script: {{
     executable: "no-store-#{{version}}/no-store",
     args:       ["cask-install"],

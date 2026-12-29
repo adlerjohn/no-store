@@ -1,10 +1,10 @@
 # no-store
 
-A Swift login agent for macOS that removes newly created Finder `.DS_Store` files from your home folder. It uses FSEvents, a two-second batching interval, and background dispatch queues. There is no polling, directory crawl, network access, scheduled wake, or sleep assertion. Finder can create the files before cleanup and may forget view settings in affected folders.
+A Swift login agent for macOS that removes newly created Finder `.DS_Store` files from your home folder. It uses FSEvents, a two-second batching interval, and background dispatch queues. There is no idle polling, directory crawl, network access, scheduled wake, or sleep assertion. Finder can create the files before cleanup and may forget view settings in affected folders.
 
 ## Install with Homebrew
 
-Use your regular macOS account with Homebrew and the Xcode Command Line Tools installed. The [Homebrew tap](https://github.com/adlerjohn/homebrew-tap) is public. No GitHub sign-in is required.
+Use your regular macOS account with Homebrew and the Xcode Command Line Tools installed. The open-file guard in the updated source requires macOS 26 or later and a matching SDK. The [Homebrew tap](https://github.com/adlerjohn/homebrew-tap) is public. No GitHub sign-in is required.
 
 ```sh
 brew install adlerjohn/tap/no-store
@@ -95,12 +95,18 @@ The list is private to your account and persists across updates in `~/Library/Ap
 
 For heavy builds, put the busiest directories first. macOS supports up to eight native filters. The agent reserves one for `~/Library`, prioritizes user paths for the remaining seven, then uses spare slots for busy hidden folders such as `~/.codex`. All rules still prevent cleanup even if the native limit is reached. Extra paths may still generate events. Run `no-store exclusions` to list your own rules. Uninstalling preserves your preferences.
 
+## Open and recreated files
+
+If Finder or another app has the file open for reading or writing, macOS refuses the deletion through [`AT_NODELETEBUSY`](https://github.com/apple-oss-distributions/xnu/blob/main/bsd/man/man2/unlink.2). The agent releases its own reader before that check. A busy file gets up to ten retries with increasing delays over about 16 minutes. Each retry reopens the directory and repeats the safety checks. A file still busy after the last retry remains until another qualifying event.
+
+If Finder recreates a file during the 60 seconds after cleanup, the agent schedules one follow-up at the end of that interval. Repeated events share a single pending check per directory. If Finder immediately restores the file again after a successful follow-up, the agent ignores events for that directory for another 60 seconds to break the loop. The file may then remain until a later event.
+
 ## Scope and limits
 
 * The service watches the home tree. It skips the top-level Library folder, hidden subdirectories, common package suffixes listed in [the source](Sources/main.swift), and files on other devices. Synced folders inside the watched tree can propagate deletions.
 * Only regular, single-link files owned by the current user, named exactly `.DS_Store` with the eight-byte Finder store header and a creation time at or after launch qualify. A copied file with that header can qualify too. Files are unlinked directly. No backup or Trash copy is made.
 * It checks the parent path for symlinks, opens relative to the directory descriptor, and rechecks the file identity before removal. This is a convenience tool for personal folders, not a security boundary against concurrent replacements.
-* Existing files are left alone. A rapid recreation within 60 seconds can remain until another qualifying event. If an event is lost, the cooldown table fills, or a protected queue backs up, the agent favors skipping cleanup over scanning or repeated retries.
+* Existing files are left alone. Each worker tracks at most 4,096 recent removals and 256 pending retries. Lost events, full tables, or a backed-up protected queue can leave files behind.
 * For a narrower watch, stop the agent and run `.build/no-store /absolute/path/to/folder` in the foreground. End with Ctrl-C. Use only a directory you own.
 
 ## Publishing a Homebrew release

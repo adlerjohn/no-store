@@ -45,6 +45,7 @@ with TemporaryDirectory() as tmp:
     assert hashlib.sha256(blob).hexdigest() in recipe
     assert git(source, "rev-parse", "HEAD") in recipe
     assert 'version "0.10.0"' in recipe
+    assert 'depends_on macos: :tahoe' in recipe
     local = Path(tmp) / "source.tar.gz"
     local.write_bytes(blob)
     with tarfile.open(local) as package:

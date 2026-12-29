@@ -23,7 +23,13 @@ final class Cleaner {
     let root: String
     let device: dev_t
     let started: timespec
-    private var recent: [String: UInt64] = [:]
+    private struct Cooldown {
+        let until: DispatchTime
+        let allowFollowUp: Bool
+    }
+    private var recent: [String: Cooldown] = [:]
+    private var pending: Set<String> = []
+    private let busyDelays = [1, 2, 4, 8, 16, 32, 60, 120, 240, 480]
     private var lastWarning: UInt64?
     private var nextPrune: UInt64 = 0
 
@@ -49,7 +55,7 @@ final class Cleaner {
         NSLog("no-store: %@", message)
     }
 
-    func process(_ path: String, directoryDenied: ((String) -> Void)? = nil) {
+    func process(_ path: String, in folder: ProtectedFolder? = nil) {
         guard path.hasPrefix(root + "/"), path.hasSuffix("/" + name) else { return }
         let directory = String(path.dropLast(name.count + 1))
         let parts = directory.dropFirst(root.count).split(separator: "/")
@@ -58,21 +64,44 @@ final class Cleaner {
             return !lower.hasPrefix(".") && !packageSuffixes.contains(where: lower.hasSuffix)
         }) else { return }
 
-        // Avoid repeated writes if Finder immediately restores a file we removed.
-        let now = DispatchTime.now().uptimeNanoseconds
-        let interval: UInt64 = 60_000_000_000
-        if let last = recent[directory], now - last < interval { return }
+        guard !pending.contains(directory) else { return }
+        // Only an observed recreation arms a follow-up. A successful follow-up
+        // gets a quiet cooldown so Finder cannot sustain a deletion loop.
+        if let last = recent[directory], DispatchTime.now() < last.until {
+            if last.allowFollowUp {
+                schedule(directory, in: folder, at: last.until, followUp: true, busyAttempt: 0)
+            }
+            return
+        }
+        attempt(directory, in: folder, followUp: false, busyAttempt: 0)
+    }
+
+    private func schedule(_ directory: String, in folder: ProtectedFolder?,
+                          at deadline: DispatchTime, followUp: Bool, busyAttempt: Int) {
+        guard pending.count < 256, pending.insert(directory).inserted else { return }
+        // Keep delayed work on the same serial queue. Never retain open files
+        // or reuse validation results across a delay.
+        (folder?.tasks ?? queue).asyncAfter(deadline: deadline) { [self] in
+            pending.remove(directory)
+            attempt(directory, in: folder, followUp: followUp, busyAttempt: busyAttempt)
+        }
+    }
+
+    private func attempt(_ directory: String, in folder: ProtectedFolder?,
+                         followUp: Bool, busyAttempt: Int) {
+        guard folder?.skipped != true else { return }
         if recent.count >= 4096 {
-            if now < nextPrune { return }
-            nextPrune = now + 5_000_000_000
-            recent = recent.filter { now - $0.value < interval }
+            let now = DispatchTime.now()
+            if now.uptimeNanoseconds < nextPrune { return }
+            nextPrune = now.uptimeNanoseconds + 5_000_000_000
+            recent = recent.filter { now < $0.value.until }
             if recent.count >= 4096 { return }
         }
 
         // Pin the directory and avoid following symbolic links at any depth.
         let parent = open(directory, directoryFlags)
         guard parent >= 0 else {
-            if reportAccessFailure() { directoryDenied?(directory) }
+            if reportAccessFailure() { folder?.directoryDenied(directory) }
             return
         }
         defer { close(parent) }
@@ -84,20 +113,33 @@ final class Cleaner {
                 (info.st_birthtimespec.tv_sec == started.tv_sec &&
                  info.st_birthtimespec.tv_nsec >= started.tv_nsec) else { return }
 
-        let fd = openat(parent, name, O_RDONLY | O_CLOEXEC | O_NONBLOCK | O_NOFOLLOW)
-        guard fd >= 0 else { reportAccessFailure(); return }
-        defer { close(fd) }
+        // Close our own reader before the final identity check. Otherwise
+        // AT_NODELETEBUSY would always report this file as busy.
         var current = stat()
-        var bytes = [UInt8](repeating: 0, count: signature.count)
-        guard fstat(fd, &current) == 0, current.st_ino == info.st_ino,
-              current.st_dev == info.st_dev,
-              read(fd, &bytes, signature.count) == signature.count, bytes == signature,
+        guard hasStoreHeader(parent, info),
               fstatat(parent, name, &current, AT_SYMLINK_NOFOLLOW) == 0,
               current.st_dev == info.st_dev, current.st_ino == info.st_ino,
               current.st_nlink == 1 else { return }
-        if unlinkat(parent, name, 0) == 0 {
-            recent[directory] = now
-        } else { reportAccessFailure() }
+        if unlinkat(parent, name, AT_NODELETEBUSY) == 0 {
+            recent[directory] = Cooldown(until: .now() + .seconds(60), allowFollowUp: !followUp)
+        } else if errno == EBUSY {
+            guard busyAttempt < busyDelays.count else { return }
+            schedule(directory, in: folder, at: .now() + .seconds(busyDelays[busyAttempt]),
+                     followUp: followUp, busyAttempt: busyAttempt + 1)
+        } else {
+            reportAccessFailure()
+        }
+    }
+
+    private func hasStoreHeader(_ parent: Int32, _ info: stat) -> Bool {
+        let fd = openat(parent, name, O_RDONLY | O_CLOEXEC | O_NONBLOCK | O_NOFOLLOW)
+        guard fd >= 0 else { reportAccessFailure(); return false }
+        defer { close(fd) }
+        var current = stat()
+        var bytes = [UInt8](repeating: 0, count: signature.count)
+        return fstat(fd, &current) == 0 && current.st_ino == info.st_ino
+            && current.st_dev == info.st_dev
+            && read(fd, &bytes, signature.count) == signature.count && bytes == signature
     }
 
     @discardableResult
@@ -120,7 +162,7 @@ final class ProtectedFolder {
     let root: String
     private let marker: String?
     // After initialization only the folder's serial queue reads or writes this.
-    private var skipped = false
+    private(set) var skipped = false
 
     init(_ name: String, config: String?) {
         root = worker.root + "/" + name
@@ -139,7 +181,7 @@ final class ProtectedFolder {
         }
     }
 
-    private func directoryDenied(_ directory: String) {
+    func directoryDenied(_ directory: String) {
         // A locked descendant alone must not disable a whole protected folder.
         // Only check the root after an access error, never at login.
         if directory != root {
@@ -166,7 +208,7 @@ final class ProtectedFolder {
         tasks.async { [self] in
             defer { pending.signal() }
             guard !skipped else { return }
-            worker.process(path, directoryDenied: directoryDenied)
+            worker.process(path, in: self)
         }
     }
 }
